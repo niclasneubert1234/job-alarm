@@ -1,8 +1,8 @@
 # 🔔 Job-Alarm – neue Werkstudentenstellen jeden Morgen per Mail
 
 Ein kleines Python-Projekt, das jeden Morgen automatisch die Jobbörse der
-**Bundesagentur für Arbeit** nach neuen Werkstudentenstellen im Raum
-Fürth / Nürnberg / Erlangen durchsucht und mir die neuen Treffer als übersichtliche
+**Bundesagentur für Arbeit** und die Job-Suchmaschine **Adzuna** nach neuen
+Werkstudentenstellen im Raum Fürth / Nürnberg / Erlangen durchsucht und mir die neuen Treffer als übersichtliche
 HTML-Mail schickt. Stellen bei meinen Wunschfirmen stehen dabei ganz oben.
 
 > Entstanden als mein erstes „Vibe-Coding“-Projekt im Rahmen meines BWL-Studiums
@@ -18,14 +18,16 @@ trotzdem immer wieder dieselben Anzeigen.
 
 | Schritt | Was passiert |
 |---|---|
-| 1. Abfragen | Das Skript fragt für jeden Suchbegriff aus `config.json` die offizielle Jobsuche-API ab (Umkreis 25 km um Fürth, Stellen der letzten 7 Tage). |
-| 2. Filtern | Nur Anzeigen mit „Werkstudent“ im Titel bleiben übrig, Doppelte werden zusammengeführt. |
-| 3. Abgleichen | Stellen-IDs, die schon gemeldet wurden, stehen in `seen.json` und werden übersprungen. |
-| 4. Melden | Neue Stellen kommen als HTML-Mail per Gmail. Wunschfirmen (Siemens, Schaeffler, DATEV, adidas, Puma …) stehen oben. Gibt es nichts Neues, kommt keine Mail. |
-| 5. Automatisieren | GitHub Actions startet das Skript täglich gegen 7 Uhr und committet die aktualisierte `seen.json` zurück ins Repo. |
+| 1. Abfragen | Das Skript fragt für jeden Suchbegriff aus `config.json` die Jobsuche-API der Arbeitsagentur und die Adzuna-API ab (Umkreis 25 km um Fürth, Stellen der letzten 7 Tage). |
+| 2. Wunschfirmen | Zusätzlich eine breite Suche nach „Werkstudent“, von der nur Stellen bei Wunschfirmen übrig bleiben, damit dort nichts durchrutscht. |
+| 3. Filtern | Nur Anzeigen mit „Werkstudent“ im Titel bleiben übrig. Dieselbe Anzeige aus beiden Quellen wird über Titel + Firma erkannt und nur einmal gemeldet. |
+| 4. Abgleichen | Schon gemeldete Stellen stehen in `seen.json` und werden übersprungen. |
+| 5. Melden | Neue Stellen kommen als HTML-Mail per Gmail. Wunschfirmen (Siemens, Schaeffler, DATEV, KPMG, Diehl …) stehen oben. Gibt es nichts Neues, kommt keine Mail. |
+| 6. Automatisieren | GitHub Actions startet das Skript täglich gegen 7 Uhr und committet die aktualisierte `seen.json` zurück ins Repo. |
 
 ```
 GitHub Actions (7 Uhr) ──► job_alarm.py ──► Jobsuche-API (BA)
+                                │       └──► Adzuna-API
                                 │
                      seen.json ◄┤ (nur neue IDs)
                                 ▼
@@ -35,7 +37,8 @@ GitHub Actions (7 Uhr) ──► job_alarm.py ──► Jobsuche-API (BA)
 ## Technik
 
 - **Python 3** nur mit Standardbibliothek (`urllib`, `json`, `smtplib`, `email`), daher keine Abhängigkeiten
-- **REST-API**: Jobsuche-Service der Bundesagentur für Arbeit (`pc/v6/jobs`), dokumentiert von [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api)
+- **REST-APIs**: Jobsuche-Service der Bundesagentur für Arbeit (`pc/v6/jobs`), dokumentiert von [bundesAPI/jobsuche-api](https://github.com/bundesAPI/jobsuche-api), und die [Adzuna-API](https://developer.adzuna.com)
+- **Robustheit**: Fällt eine Quelle aus, läuft der Alarm mit der anderen weiter
 - **Zustand als Datei**: `seen.json` merkt sich gemeldete Stellen; Einträge älter als 120 Tage werden automatisch gelöscht
 - **CI/CD-Scheduling**: GitHub Actions mit Cron-Zeitplan, inklusive Sommer-/Winterzeit-Logik
 - **Sicherheit**: Zugangsdaten nur über Umgebungsvariablen bzw. GitHub Secrets, nie im Code
@@ -62,7 +65,7 @@ Alles Wichtige steht in `config.json`:
   "veroeffentlicht_seit_tage": 7,
   "suchbegriffe": ["Werkstudent BWL", "Werkstudent Controlling", "..."],
   "titel_muss_enthalten": ["werkstudent", "working student"],
-  "wunschfirmen": ["Siemens", "Schaeffler", "DATEV", "adidas", "Puma"]
+  "wunschfirmen": ["Siemens", "Schaeffler", "DATEV", "KPMG", "Diehl", "..."]
 }
 ```
 
@@ -82,6 +85,8 @@ python job_alarm.py --dry-run
 # Echter Lauf mit Mail (Werte nur für dieses Terminalfenster gesetzt)
 $env:GMAIL_ADDRESS = "deine.adresse@gmail.com"
 $env:GMAIL_APP_PASSWORD = "abcd efgh ijkl mnop"
+$env:ADZUNA_APP_ID = "..."     # optional, ohne läuft nur die Arbeitsagentur-Suche
+$env:ADZUNA_APP_KEY = "..."
 python job_alarm.py
 ```
 
@@ -92,7 +97,8 @@ Das App-Passwort erstellst du unter <https://myaccount.google.com/apppasswords>
 
 1. Repo auf GitHub anlegen und den Code pushen.
 2. Unter **Settings → Secrets and variables → Actions** die Secrets
-   `GMAIL_ADDRESS` und `GMAIL_APP_PASSWORD` anlegen (optional `MAIL_TO`).
+   `GMAIL_ADDRESS` und `GMAIL_APP_PASSWORD` anlegen, optional `MAIL_TO` sowie
+   `ADZUNA_APP_ID` und `ADZUNA_APP_KEY` (kostenlos unter <https://developer.adzuna.com/signup>).
 3. Unter **Actions → Job-Alarm → Run workflow** einmal manuell testen.
 
 Danach läuft der Workflow jeden Morgen von selbst. Hinweis: GitHub pausiert
@@ -108,6 +114,7 @@ Stellen gefunden werden, hält der tägliche `seen.json`-Commit das Repo aktiv.
 
 ## Datenquelle & Hinweis
 
-Daten: Jobsuche-API der Bundesagentur für Arbeit. Die API ist öffentlich nutzbar,
-aber nicht offiziell dokumentiert und kann sich ändern. Das Projekt ist privat
+Daten: Jobsuche-API der Bundesagentur für Arbeit (öffentlich nutzbar, aber nicht
+offiziell dokumentiert, kann sich ändern) und [Jobs by Adzuna](https://www.adzuna.de)
+(Nutzung für die private Jobsuche gemäß den Adzuna-Nutzungsbedingungen). Das Projekt ist privat
 und nicht kommerziell; es ruft die API nur einmal täglich mit wenigen Anfragen ab.
