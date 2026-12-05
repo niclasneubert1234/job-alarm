@@ -1,0 +1,64 @@
+name: Job-Alarm
+
+on:
+  schedule:
+    # GitHub rechnet in UTC. 7 Uhr deutscher Zeit ist im Winter 06:00 UTC,
+    # im Sommer 05:00 UTC. Deshalb zwei Zeitpläne; der Schritt "Uhrzeit prüfen"
+    # lässt nur den Lauf durch, der in Deutschland zwischen 7 und 9 Uhr landet.
+    - cron: "0 5 * * *"
+    - cron: "0 6 * * *"
+  workflow_dispatch: # erlaubt den manuellen Start über den "Run workflow"-Knopf
+
+permissions:
+  contents: write # nötig, damit der Workflow seen.json zurück ins Repo committen darf
+
+concurrency:
+  group: job-alarm # nie zwei Läufe gleichzeitig (sonst doppelte Mails / Git-Konflikte)
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Uhrzeit prüfen
+        id: zeit
+        run: |
+          STUNDE=$(TZ=Europe/Berlin date +%H)
+          echo "Deutsche Uhrzeit: $(TZ=Europe/Berlin date '+%H:%M')"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || { [ "$STUNDE" -ge 7 ] && [ "$STUNDE" -le 9 ]; }; then
+            echo "los=ja" >> "$GITHUB_OUTPUT"
+          else
+            echo "Zu früh – dieser Lauf wird übersprungen."
+            echo "los=nein" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Repo auschecken
+        if: steps.zeit.outputs.los == 'ja'
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        if: steps.zeit.outputs.los == 'ja'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Job-Alarm ausführen
+        if: steps.zeit.outputs.los == 'ja'
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python job_alarm.py
+
+      - name: seen.json committen
+        if: steps.zeit.outputs.los == 'ja'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add seen.json
+          if git diff --cached --quiet; then
+            echo "seen.json unverändert – nichts zu committen."
+          else
+            git commit -m "seen.json aktualisiert ($(TZ=Europe/Berlin date +%Y-%m-%d))"
+            git pull --rebase
+            git push
+          fi

@@ -1,0 +1,27 @@
+{
+  "ort": "Fürth",
+  "umkreis_km": 25,
+  "veroeffentlicht_seit_tage": 7,
+
+  "suchbegriffe": [
+    "Werkstudent BWL",
+    "Werkstudent Controlling",
+    "Werkstudent Wirtschaftsinformatik",
+    "Werkstudent Projektmanagement",
+    "Werkstudent Finance"
+  ],
+
+  "titel_muss_enthalten": [
+    "werkstudent",
+    "working student"
+  ],
+
+  "wunschfirmen": [
+    "Siemens Healthineers",
+    "Siemens",
+    "Schaeffler",
+    "DATEV",
+    "adidas",
+    "Puma"
+  ]
+}
