@@ -18,6 +18,7 @@ import argparse
 import html
 import json
 import os
+import re
 import smtplib
 import sys
 import time
@@ -125,10 +126,15 @@ def passt_titel(stelle: dict, config: dict) -> bool:
 
 
 def wunschfirma(stelle: dict, config: dict):
-    """Gibt den Namen der Wunschfirma zurück, falls die Stelle von einer ist."""
+    """Gibt den Namen der Wunschfirma zurück, falls die Stelle von einer ist.
+
+    Verglichen werden nur ganze Wörter: "EY" passt auf "EY Tax GmbH",
+    aber nicht auf "Meyer GmbH"; "Siemens" passt auf "Siemens Healthineers AG".
+    """
     firma = stelle["firma"].lower()
     for name in config.get("wunschfirmen", []):
-        if name.lower() in firma:
+        muster = r"(?<!\w)" + re.escape(name.lower()) + r"(?!\w)"
+        if re.search(muster, firma):
             return name
     return None
 
